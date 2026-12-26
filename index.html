@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catalogue - 8 Tomes</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, sans-serif;
+      background: #0e1015;
+      color: #f4f4f6;
+      padding: 24px;
+    }
+    .grid {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #171a22;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 12px;
+      cursor: pointer;
+      text-align: left;
+      color: inherit;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #d4a52b;
+    }
+    .card-thumb {
+      width: 100%;
+      aspect-ratio: 64 / 89;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #101218;
+      display: block;
+      margin-bottom: 10px;
+    }
+    .card strong { display: block; font-size: 16px; margin-bottom: 2px; }
+    .card span { font-size: 12px; color: #9ca3af; }
+
+    /* Modale Livre 3D */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      position: relative;
+      width: min(1000px, 96vw);
+      height: min(720px, 88vh);
+      background: #111318;
+      border: 1px solid rgba(212, 165, 43, 0.35);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 10;
+      border: 0;
+      border-radius: 999px;
+      padding: 8px 14px;
+      background: rgba(20, 22, 28, 0.9);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .modal-status {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      z-index: 10;
+      font-size: 12px;
+      color: #e8c86b;
+      background: rgba(17, 19, 24, 0.75);
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 165, 43, 0.25);
+      pointer-events: none;
+    }
+    .modal iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <h1 style="max-width:960px;margin:0 auto 20px;font-size:22px;">Choisir un tome</h1>
+  <div id="grid" class="grid"></div>
+
+  <div id="modal" class="modal" aria-hidden="true">
+    <div class="modal-box">
+      <div id="modal-status" class="modal-status">Prêt</div>
+      <button id="close-modal" class="modal-close" type="button">Fermer ✕</button>
+      <iframe id="livre-frame" src="" allow="fullscreen"></iframe>
+    </div>
+  </div>
+
+  <script>
+    const BASE_VIEWER = "https://dzzen661-beep.github.io/outils/";
+    const BASE_IMAGES = "https://dzzen661-beep.github.io/outils/images";
+    const FACE_THUMB = `${BASE_IMAGES}/face.png`;
+
+    const grid = document.getElementById("grid");
+    const modal = document.getElementById("modal");
+    const frame = document.getElementById("livre-frame");
+    const statusEl = document.getElementById("modal-status");
+    const closeBtn = document.getElementById("close-modal");
+
+    let currentTome = null;
+    let frameLoaded = false;
+
+    function getTomeUrls(tome) {
+      return {
+        left: `${BASE_IMAGES}/tome-${tome}/gauche.png`,
+        right: `${BASE_IMAGES}/tome-${tome}/droite.png`,
+        back: `${BASE_IMAGES}/tome-${tome}/dos.png`
+      };
+    }
+
+    function buildViewerUrl(tome) {
+      const params = new URLSearchParams(getTomeUrls(tome));
+      return `${BASE_VIEWER}?${params.toString()}`;
+    }
+
+    // Cartes légères : pas de préchargement massif des 8 tomes au démarrage
+    for (let i = 1; i <= 8; i++) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.innerHTML = `
+        <img class="card-thumb" src="${FACE_THUMB}" alt="Tome ${i}" loading="lazy" decoding="async" />
+        <strong>Tome ${i}</strong>
+        <span>Ouvrir la 3D</span>
+      `;
+      card.addEventListener("click", () => ouvrirTome(i));
+      grid.appendChild(card);
+    }
+
+    function ouvrirTome(tome) {
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+
+      if (currentTome === tome && frameLoaded) {
+        statusEl.textContent = `Tome ${tome}`;
+        return;
+      }
+
+      currentTome = tome;
+      statusEl.textContent = `Tome ${tome} — chargement...`;
+
+      // Si l'iframe est déjà chargée, on met à jour via postMessage sans recréer le contexte WebGL
+      if (frameLoaded && frame.contentWindow) {
+        frame.contentWindow.postMessage(
+          { type: "SET_BOOK_IMAGES", ...getTomeUrls(tome) },
+          "*"
+        );
+        statusEl.textContent = `Tome ${tome}`;
+        return;
+      }
+
+      frame.src = buildViewerUrl(tome);
+    }
+
+    frame.addEventListener("load", () => {
+      if (!frame.src) return;
+      frameLoaded = true;
+      statusEl.textContent = currentTome ? `Tome ${currentTome}` : "Prêt";
+    });
+
+    function fermerModal() {
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    closeBtn.addEventListener("click", fermerModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) fermerModal();
+    });
+
+    // Ouverture directe si ?tome=1..8 est présent dans l'URL
+    const initialTome = Number(new URLSearchParams(window.location.search).get("tome"));
+    if (initialTome >= 1 && initialTome <= 8) {
+      ouvrirTome(initialTome);
+    }
+  </script>
+</body>
+</html>
